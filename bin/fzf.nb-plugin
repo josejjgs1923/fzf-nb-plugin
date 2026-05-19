@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+###############################################################################
+# fzf.nb-plugin
+#
+# FZF Plugin for nb
+#
+###############################################################################
+
+# Add the new subcommand name with `_subcommands add <name>`.
+_subcommands add "fzf"
+
+# Define help and usage text with `_subcommands describe <subcommand> <usage>`.
+_subcommands describe "fzf" <<HEREDOC
+Usage:
+  nb fzf
+  Description:
+    Search through current notebook using fzf and then edit sepected item.
+HEREDOC
+
+list_notes(){
+  _list -t "$1" --filename --all  --no-indicator "$2"
+}
+
+show_note(){
+  echo "$1" | sed 's/\x1b\[[0-9;]*m//g' | 
+    awk -F'[][]' '{print $2}' | 
+    xargs -n 1 nb show -p 
+}
+
+fzf_start(){
+ list_notes "$1" "$2" | 
+  fzf --ansi --header "$(_notebook current --name  "$2")"\
+    --multi\
+    --preview-window="right,60%,hidden"\
+    --bind "ctrl-o:toggle-preview"\
+    --bind "ctrl-b:execute@ ruta=\$( echo {} | awk -F'[][]' '{print \$2}' ) ; nb obs \"\$ruta\" @"\
+  --preview "$(declare -f show_note); show_note {}" |
+    awk -F'[][]' '{print $2}'
+}
+
+_fzf() {
+  set +o pipefail
+  local _selector=
+  local _comando=
+  local __arg=
+  local accion=
+
+  for   __arg in "${@:-}"
+  do
+    case "${__arg:-}" in
+      '')       :            
+        ;;
+      -a)
+        shift
+        accion="$1"
+        ;;
+      *)        
+        if [[ -z "$_comando" ]]
+        then
+          _comando="${__arg}"
+        else
+          _selector="${__arg}" 
+        fi
+        ;;
+    esac
+  done
+
+  local _type=
+  _type=note
+
+  acc() {
+    nb edit  "$1" 
+  }
+
+  case "$_comando" in
+    note)
+      _type=note
+      ;;
+    bk|bookmark)
+      _type=bookmark
+
+      acc() {
+        nb bk open "$1" 
+      }
+      ;;
+    v|vid|video)
+      _type=video
+      acc() {
+        nb open "$1" 
+      }
+      ;;
+      i|img|image)
+      _type=image
+      acc() {
+        nb open "$1" 
+      }
+      ;;
+    a|audio)
+      _type=audio
+      acc() {
+        nb open "$1" 
+      }
+      ;;
+    b|book|libro)
+      _type=document
+      acc() {
+        nb open "$1" 
+      }
+      ;;
+  esac
+
+  case "$accion" in
+    obs)
+      acc() {
+        nb obs "$1" 
+      }
+      ;;
+  esac
+
+  local note
+  note="$( fzf_start  "$_type" "$_selector" )"
+
+  echo "$note"
+ 
+  if ! [[ -z "$note" ]]; then
+     acc "$note"
+  fi
+}
